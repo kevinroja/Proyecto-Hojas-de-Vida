@@ -1,0 +1,20 @@
+{
+  "name": "hojas-de-vida-ti",
+  "version": "0.1.0",
+  "description": "Generador de actas de entrega / hojas de vida de equipos TI (GCOE IT) a partir del inventario Excel. Procesamiento 100% local.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "reporte": "node scripts/reporte.js",
+    "build": "node scripts/build.js"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "sql.js": "^1.13.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

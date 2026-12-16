@@ -1,0 +1,7 @@
+node_modules/
+# Datos de empleados: NUNCA se versionan
+datos/
+salida/
+*.xlsx
+*.db
+estado.json

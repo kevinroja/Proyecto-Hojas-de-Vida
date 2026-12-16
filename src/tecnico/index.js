@@ -1,0 +1,10 @@
+export * from './normalizadores.js';
+export * from './referencias.js';
+export * from './valores.js';
+export { planificarImportacion, unificarReferencia, ORIGEN_CATALOGO } from './importador.js';
+export { leerArchivoReferencias } from './lectorReferencias.js';
+export { crearEsquema, versionEsquema, VERSION_ESQUEMA } from './esquema.js';
+export { guardarImportacion, cargarCatalogo, obtenerEquipo, leerConfig } from './repositorio.js';
+export { adaptarSqlJs } from './adaptadorSqlJs.js';
+export { crearResolutorTecnico } from './paraActa.js';
+export * from './edicion.js';
