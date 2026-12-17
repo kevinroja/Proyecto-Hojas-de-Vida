@@ -49,7 +49,12 @@ const js = resultado.outputFiles[0].text
   .replace(/<\/script/gi, '<\\/script')
   .replace(/<!--/g, '<\\!--');
 const plantilla = readFileSync(resolve(raiz, 'web/index.html'), 'utf8');
-const partes = plantilla.split('/*__APP__*/');
+const css = readFileSync(resolve(raiz, 'web/estilos.css'), 'utf8');
+const logo = readFileSync(resolve(raiz, 'web/logo.png')).toString('base64');
+const base = plantilla
+  .replace('/*__CSS__*/', () => css)
+  .replace('__LOGO__', () => `data:image/png;base64,${logo}`);
+const partes = base.split('/*__APP__*/');
 if (partes.length !== 2) throw new Error('web/index.html debe contener el marcador /*__APP__*/ exactamente una vez');
 // Concatenación (no String.replace): el JS puede contener $&, $` o $' sin que se interpreten.
 const html = partes[0] + js + partes[1];
