@@ -12,7 +12,7 @@ const des = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;
 const textoDe = (x) => des([...x.replace(/<rPh[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(''));
 // Los espacios subrayados del texto legal (para llenar a mano) se dibujan como "_".
 const subrayados = (si) => si.replace(/<r>[\s\S]*?<\/r>/g, (run) => (/<u(\s[^>]*)?\/>/.test(run)
-  ? run.replace(/(<t[^>]*>)([\s\S]*?)(<\/t>)/, (_, a, t, c) => a + (t.trim() ? t : '_'.repeat(t.length)) + c) : run));
+  ? run.replace(/(<t[^>]*>)([\s\S]*?)(<\/t>)/, (_, a, t, c) => a + (t.trim() ? t : '_'.repeat(Math.round(t.length / 2))) + c) : run));
 const lista = (x, tag) => [...(x.match(new RegExp(`<${tag}(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</${tag}>)`, 'g')) ?? [])];
 const bloque = (x, tag) => new RegExp(`<${tag}[ >][\\s\\S]*?</${tag}>`).exec(x)?.[0] ?? '';
 const numCol = (c) => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
@@ -49,7 +49,9 @@ function leerHoja(bytes) {
   const rellenos = lista(bloque(estilos, 'fills'), 'fill').map((f) => (/patternType="solid"/.test(f) ? color(/<fgColor [^>]*>/.exec(f)?.[0]) : null));
   const bordes = lista(bloque(estilos, 'borders'), 'border').map((b) => Object.fromEntries(['left', 'right', 'top', 'bottom'].map((l) => {
     const m = new RegExp(`<${l} style="(\\w+)"`).exec(b);
-    return [l, m ? (m[1] === 'thick' ? 1.8 : m[1].startsWith('medium') ? 1.2 : 0.5) : 0];
+    if (!m) return [l, null];
+    const tag = new RegExp(`<${l} style="\\w+">\\s*(<color [^>]*>)`).exec(b)?.[1];
+    return [l, { g: m[1] === 'thick' ? 3 : m[1].startsWith('medium') ? 2 : 1, color: color(tag) ?? rgb(0, 0, 0) }];
   })));
   const xfs = lista(bloque(estilos, 'cellXfs'), 'xf').map((x) => ({
     fuente: fuentes[Number(attr(x, 'fontId') ?? 0)], relleno: rellenos[Number(attr(x, 'fillId') ?? 0)],
@@ -71,7 +73,7 @@ function leerHoja(bytes) {
       // Fechas: las únicas celdas numéricas con este rango son las de fecha (serie de Excel).
       if (!tipo && Number(v) > 40000 && Number(v) < 70000) {
         const d = new Date(Date.UTC(1899, 11, 30) + Number(v) * 86400000);
-        texto = [d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear()].map((x) => String(x).padStart(2, '0')).join('/');
+        texto = [d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCFullYear()].join('/');
       }
       celdas.set(r, { texto, estilo: xfs[Number(attr(atr, 's') ?? 0)] });
     }
@@ -80,7 +82,7 @@ function leerHoja(bytes) {
   const anchos = [];
   for (const c of lista(hoja, 'col')) {
     for (let i = Number(attr(c, 'min')); i <= Math.min(Number(attr(c, 'max')), 100); i++) {
-      anchos[i] = attr(c, 'hidden') === '1' ? 0 : Number(attr(c, 'width')) * 5.25;
+      anchos[i] = attr(c, 'hidden') === '1' ? 0 : Number(attr(c, 'width')) * 5.05; // calibrado contra el PDF que exporta Excel
     }
   }
   const combinadas = [...hoja.matchAll(/<mergeCell ref="([A-Z]+\d+):([A-Z]+\d+)"/g)].map((m) => [...ref(m[1]), ...ref(m[2])]);
@@ -102,22 +104,25 @@ function leerHoja(bytes) {
     const punto = (t) => { const b = bloque(a, t); const n = (k) => Number(new RegExp(`<xdr:${k}>(\\d+)<`).exec(b)[1]); return { col: n('col'), dx: n('colOff') / 12700, fila: n('row'), dy: n('rowOff') / 12700 }; };
     imagenes.push({ datos: z[`xl/media/${destino}`], png: destino.endsWith('.png'), de: punto('xdr:from'), a: punto('xdr:to') });
   }
-  return { celdas, altos, anchos, combinadas, maxC, maxF, imagenes };
+  const margen = (n) => Number(new RegExp(`<pageMargins[^>]* ${n}="([\\d.]+)"`).exec(hoja)?.[1] ?? 0.25) * 72;
+  const escala = Number(/<pageSetup[^>]* scale="(\d+)"/.exec(hoja)?.[1] ?? 100) / 100;
+  return { celdas, altos, anchos, combinadas, maxC, maxF, imagenes, escala, izquierda: margen('left'), superior: margen('top') };
 }
 
 export async function exportarPdf(xlsx) {
   const h = leerHoja(xlsx);
   const xs = [0]; const ys = [0];
-  for (let c = 1; c <= h.maxC; c++) xs[c] = xs[c - 1] + (h.anchos[c] ?? 46);
+  for (let c = 1; c <= h.maxC; c++) xs[c] = xs[c - 1] + (h.anchos[c] ?? 44);
   for (let f = 1; f <= h.maxF; f++) ys[f] = ys[f - 1] + (h.altos.get(f) ?? 13.2);
 
   const pdf = await PDFDocument.create();
-  const [W, H, M] = [612, 792, 24];
+  const [W, H] = [612, 792];
   const pagina = pdf.addPage([W, H]);
-  const k = Math.min((W - 2 * M) / xs[h.maxC], (H - 2 * M) / ys[h.maxF], 1);
-  const x0 = (W - xs[h.maxC] * k) / 2;
-  const X = (x) => x0 + x * k;
-  const Y = (y) => H - M - y * k;
+  // Misma escala y márgenes de "Configurar página"; solo se reduce si no cupiera.
+  const [mx, my] = [h.izquierda, h.superior];
+  const k = Math.min(h.escala, (W - 2 * mx) / xs[h.maxC], (H - my - 18) / ys[h.maxF]);
+  const X = (x) => mx + x * k;
+  const Y = (y) => H - my - y * k;
   const F = {};
   for (const [n, f] of Object.entries({ n: 'Helvetica', b: 'HelveticaBold', i: 'HelveticaOblique', bi: 'HelveticaBoldOblique' })) F[n] = await pdf.embedFont(StandardFonts[f]);
   const soportados = new Set(F.n.getCharacterSet());
@@ -138,14 +143,17 @@ export async function exportarPdf(xlsx) {
   for (const [[c, f], { estilo }] of dentro) {
     if (estilo?.relleno) pagina.drawRectangle({ x: X(xs[c - 1]), y: Y(ys[f]), width: (xs[c] - xs[c - 1]) * k, height: (ys[f] - ys[f - 1]) * k, color: estilo.relleno });
   }
+  const trazos = [];
   for (const [[c, f], { estilo }] of dentro) {
     const b = estilo?.borde; if (!b) continue;
     const [i, d, a, z] = [X(xs[c - 1]), X(xs[c]), Y(ys[f - 1]), Y(ys[f])];
     for (const [lado, p, q] of [['left', [i, a], [i, z]], ['right', [d, a], [d, z]], ['top', [i, a], [d, a]], ['bottom', [i, z], [d, z]]]) {
-      const g = b[lado];
-      if (g && !internos.get(`${c},${f}`)?.[lado]) pagina.drawLine({ start: { x: p[0], y: p[1] }, end: { x: q[0], y: q[1] }, thickness: g * k, color: rgb(0, 0, 0) });
+      if (b[lado] && !internos.get(`${c},${f}`)?.[lado]) trazos.push({ start: { x: p[0], y: p[1] }, end: { x: q[0], y: q[1] }, thickness: b[lado].g * k, color: b[lado].color });
     }
   }
+  // Primero los claros, para que el borde negro de la celda vecina quede encima.
+  const claridad = (t) => t.color.red + t.color.green + t.color.blue;
+  for (const t of trazos.sort((u, v) => claridad(v) - claridad(u))) pagina.drawLine(t);
 
   for (const [[c, f], { texto, estilo }] of dentro) {
     if (!texto || tapadas.has(`${c},${f}`)) continue;
