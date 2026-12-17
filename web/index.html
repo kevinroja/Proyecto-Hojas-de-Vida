@@ -61,7 +61,7 @@ footer{color:var(--mut);padding:0 24px 24px;max-width:1300px;margin:auto;font-si
     <div class="kpis" id="resumen"></div>
     <div class="tabs"><button class="tab act" data-t="actas" type="button">Actas</button><button class="tab" data-t="excluidas" type="button">Sin acta</button><button class="tab" id="tabReferencias" data-t="referencias" type="button" hidden>Referencias</button></div>
     <div id="vistaActas">
-      <div class="barra"><input id="buscar" type="search" placeholder="Buscar por nombre, Oracle ID, activo, serial o correo"><label><input id="soloAdv" type="checkbox"> Solo con advertencias</label><span id="conteo" class="nota"></span><button id="lote" type="button" disabled>Descargar lote (zip, máx. 500)</button></div>
+      <div class="barra"><input id="buscar" type="search" placeholder="Buscar por nombre, Oracle ID, activo, serial o correo"><label><input id="soloAdv" type="checkbox"> Solo con advertencias</label><span id="conteo" class="nota"></span><button id="lote" type="button" disabled>Descargar lote (zip, máx. 500)</button><button id="lotePdf" type="button" class="sec" disabled>Lote en PDF</button></div>
       <div class="grid">
         <div class="caja"><table id="lista"><thead><tr><th>Nombre</th><th>Oracle ID</th><th>Activo</th><th>Marca</th><th>Mon.</th><th>Adv.</th></tr></thead><tbody id="tabla"></tbody></table></div>
         <div class="caja" id="detalle"><div class="vacio">Selecciona un acta para ver sus datos y descargarla.</div></div>

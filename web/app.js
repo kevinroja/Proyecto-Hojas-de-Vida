@@ -7,6 +7,7 @@ import { leerLibro } from '../src/lector/leerLibro.js';
 import { construirModelo } from '../src/dominio/modelo.js';
 import { construirTodas } from '../src/acta/construirActa.js';
 import { exportarXlsx } from '../src/acta/exportarXlsx.js';
+import { exportarPdf } from '../src/acta/exportarPdf.js';
 import { crearFuenteDeNavegador, crearGestorInventario, leerArchivo } from '../src/fuente/index.js';
 import { iniciarReferencias } from './referencias.js';
 import {
@@ -69,6 +70,8 @@ function descargar(bytes, nombre, tipo) {
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 // La fecha del acta es la del día de generación, no la de la carga.
 const generarXlsx = (acta) => exportarXlsx(estado.plantilla, { ...acta, fechaEntrega: new Date() });
+const generarPdf = (acta) => exportarPdf(generarXlsx(acta));
+const nombrePdf = (nombre) => nombre.replace(/\.xlsx$/i, '.pdf');
 
 // ---------- Carga del inventario ----------
 function bloquear(b) {
@@ -161,6 +164,8 @@ function actualizarLote() {
   b.disabled = !(estado.plantilla && estado.filtradas.length);
   b.title = estado.filtradas.length > MAX_LOTE ? `El filtro tiene ${estado.filtradas.length} actas: se descargan las primeras ${MAX_LOTE}` : '';
   b.textContent = `Descargar lote (zip, máx. ${MAX_LOTE})`;
+  $('lotePdf').disabled = b.disabled;
+  $('lotePdf').textContent = 'Lote en PDF';
 }
 
 function pintarLista() {
@@ -194,7 +199,7 @@ function pintarDetalle() {
   const adv = a.advertencias.length ? `<ul class="adv">${a.advertencias.map((x) => `<li>${esc(x.detalle)}</li>`).join('')}</ul>` : '';
   caja.innerHTML = `
     <h3>${esc(a.persona.nombre)}${a.esPrincipal ? '' : ' <small class="nota">(computador adicional)</small>'}</h3>
-    <div class="botones"><button id="dl" type="button" ${estado.plantilla ? '' : 'disabled'}>Descargar Excel</button>${estado.plantilla ? '' : '<small class="nota">Cargar la plantilla para habilitar</small>'}</div>
+    <div class="botones"><button id="dl" type="button" ${estado.plantilla ? '' : 'disabled'}>Descargar Excel</button><button id="dlPdf" type="button" ${estado.plantilla ? '' : 'disabled'}>Descargar PDF</button>${estado.plantilla ? '' : '<small class="nota">Cargar la plantilla para habilitar</small>'}</div>
     ${adv}
     <table class="campos">${filas.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v === null || v === undefined || v === '' ? '<span class="nota">—</span>' : esc(v)}</td></tr>`).join('')}</table>`;
 }
@@ -235,36 +240,42 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
   $('vistaReferencias').hidden = t.dataset.t !== 'referencias';
 }));
 
-$('detalle').addEventListener('click', (ev) => {
-  if (ev.target.id !== 'dl') return;
+$('detalle').addEventListener('click', async (ev) => {
+  const pdf = ev.target.id === 'dlPdf';
+  if (ev.target.id !== 'dl' && !pdf) return;
   const a = estado.actas.find((x) => claveActa(x) === estado.seleccion);
   if (!a || !estado.plantilla) return;
   try {
-    descargar(generarXlsx(a), nombreArchivoActa(a), XLSX_MIME);
+    if (pdf) descargar(await generarPdf(a), nombrePdf(nombreArchivoActa(a)), 'application/pdf');
+    else descargar(generarXlsx(a), nombreArchivoActa(a), XLSX_MIME);
   } catch (e) {
-    avisar('error', `No se pudo generar el Excel: ${e?.message ?? e}`);
+    avisar('error', `No se pudo generar el ${pdf ? 'PDF' : 'Excel'}: ${e?.message ?? e}`);
   }
 });
 
-$('lote').addEventListener('click', async () => {
+async function descargarLote(boton, pdf) {
   const lista = estado.filtradas.slice(0, MAX_LOTE);
   if (!estado.plantilla || lista.length === 0) return;
-  const boton = $('lote');
-  boton.disabled = true;
+  $('lote').disabled = true;
+  $('lotePdf').disabled = true;
   try {
     const nombres = nombresUnicos(lista.map(nombreArchivoActa));
     const entradas = {};
     for (let i = 0; i < lista.length; i++) {
-      entradas[nombres[i]] = generarXlsx(lista[i]);
+      if (pdf) entradas[nombrePdf(nombres[i])] = await generarPdf(lista[i]);
+      else entradas[nombres[i]] = generarXlsx(lista[i]);
       if (i % 10 === 9) { boton.textContent = `Generando ${i + 1}/${lista.length}…`; await pausa(); }
     }
-    descargar(zipSync(entradas, { level: 0 }), nombreZipLote(new Date()), 'application/zip');
+    const zip = nombreZipLote(new Date());
+    descargar(zipSync(entradas, { level: 0 }), pdf ? zip.replace(/\.zip$/i, '_PDF.zip') : zip, 'application/zip');
   } catch (e) {
     avisar('error', `No se pudo generar el lote: ${e?.message ?? e}`);
   } finally {
     actualizarLote();
   }
-});
+}
+$('lote').addEventListener('click', () => descargarLote($('lote'), false));
+$('lotePdf').addEventListener('click', () => descargarLote($('lotePdf'), true));
 
 $('fPlantilla').addEventListener('change', async (ev) => {
   const archivo = ev.target.files?.[0];
